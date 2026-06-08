@@ -5054,6 +5054,26 @@ html[data-platform="linux"] body {
 [data-theme='light'] .pricing-poster-badge-text-purple { fill: #5b21b6 !important; }
 [data-theme='light'] .pricing-poster-badge-text-blue { fill: #1d4ed8 !important; }
 
+/* RTL / bidi support (Hebrew, Arabic, etc.).
+   `unicode-bidi: plaintext` makes each block's base direction auto-detected from
+   its first strong character (the CSS equivalent of dir="auto"), and
+   `text-align: start` then aligns to the leading edge of that resolved
+   direction — so Hebrew answers/transcripts render right-to-left and
+   right-aligned while English is unaffected. Applied to the block-level
+   markdown elements so mixed-language content aligns per paragraph. */
+.markdown-content p,
+.markdown-content li,
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6,
+.markdown-content blockquote {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
 /* Tighten markdown spacing and remove nested paragraph margins inside lists */
 .markdown-content p {
   margin-top: 0 !important;

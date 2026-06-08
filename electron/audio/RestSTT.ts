@@ -16,13 +16,15 @@ import axios from 'axios';
 import FormData from 'form-data';
 import { RECOGNITION_LANGUAGES } from '../config/languages';
 
-export type RestSttProvider = 'groq' | 'openai' | 'elevenlabs' | 'azure' | 'ibmwatson';
+export type RestSttProvider = 'groq' | 'openai' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'openrouter';
 
 interface RestSttProviderConfig {
     endpoint: string;
     model: string;
     authHeader: Record<string, string>;
-    uploadType: 'multipart' | 'binary';
+    // 'json' = base64-encoded audio in a JSON body (OpenRouter's
+    // /audio/transcriptions shape), distinct from multipart FormData and raw binary.
+    uploadType: 'multipart' | 'binary' | 'json';
     extraFormFields?: Record<string, string>;
     /** Extract transcript text from the API response */
     extractTranscript: (data: any) => string;
@@ -108,6 +110,26 @@ const PROVIDER_CONFIGS: Record<RestSttProvider, ProviderConfigFactory> = {
                 } catch {
                     return '';
                 }
+            },
+        };
+    },
+    // OpenRouter exposes an OpenAI-Whisper-style STT endpoint, but takes the audio
+    // as base64 inside a JSON body ({ model, input_audio: { data, format } }) rather
+    // than multipart. Whisper auto-detects the language (99+ langs incl. Hebrew), so
+    // no explicit language field is sent.
+    openrouter: (apiKey) => {
+        return {
+            endpoint: 'https://openrouter.ai/api/v1/audio/transcriptions',
+            model: 'openai/whisper-large-v3-turbo',
+            authHeader: {
+                Authorization: `Bearer ${apiKey}`,
+                'HTTP-Referer': 'https://natively.software',
+                'X-Title': 'Natively',
+            },
+            uploadType: 'json',
+            extractTranscript: (data: any) => {
+                if (typeof data === 'string') return data;
+                return data?.text ?? '';
             },
         };
     },
@@ -358,7 +380,35 @@ export class RestSTT extends EventEmitter {
         if (this.config.uploadType === 'binary') {
             return this.uploadBinary(wavBuffer);
         }
+        if (this.config.uploadType === 'json') {
+            return this.uploadJson(wavBuffer);
+        }
         return this.uploadMultipart(wavBuffer);
+    }
+
+    /**
+     * Upload via JSON body with base64-encoded audio (OpenRouter).
+     */
+    private async uploadJson(wavBuffer: Buffer): Promise<string> {
+        const response = await axios.post(
+            this.config.endpoint,
+            {
+                model: this.config.model,
+                input_audio: {
+                    data: wavBuffer.toString('base64'),
+                    format: 'wav',
+                },
+            },
+            {
+                headers: {
+                    ...this.config.authHeader,
+                    'Content-Type': 'application/json',
+                },
+                timeout: 30000,
+            },
+        );
+
+        return this.config.extractTranscript(response.data);
     }
 
     /**

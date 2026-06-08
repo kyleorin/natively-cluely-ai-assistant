@@ -2492,6 +2492,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         groqSttModel: creds.groqSttModel || 'whisper-large-v3-turbo',
         hasSttGroqKey: hasKey(creds.groqSttApiKey),
         hasSttOpenaiKey: hasKey(creds.openAiSttApiKey),
+        hasSttOpenrouterKey: hasKey(creds.openrouterSttApiKey),
         hasDeepgramKey: hasKey(creds.deepgramApiKey),
         hasElevenLabsKey: hasKey(creds.elevenLabsApiKey),
         hasAzureKey: hasKey(creds.azureApiKey),
@@ -2504,6 +2505,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         // The hasSttGroqKey boolean tells UI if key exists — no raw key needed.
         sttGroqKey: creds.groqSttApiKey ? `sk-...${creds.groqSttApiKey.slice(-4)}` : '',
         sttOpenaiKey: creds.openAiSttApiKey ? `sk-...${creds.openAiSttApiKey.slice(-4)}` : '',
+        sttOpenrouterKey: creds.openrouterSttApiKey ? `sk-or-...${creds.openrouterSttApiKey.slice(-4)}` : '',
         sttDeepgramKey: creds.deepgramApiKey ? `sk-...${creds.deepgramApiKey.slice(-4)}` : '',
         sttElevenLabsKey: creds.elevenLabsApiKey ? `sk-...${creds.elevenLabsApiKey.slice(-4)}` : '',
         sttAzureKey: creds.azureApiKey ? `sk-...${creds.azureApiKey.slice(-4)}` : '',
@@ -2534,6 +2536,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         groqSttModel: 'whisper-large-v3-turbo',
         hasSttGroqKey: false,
         hasSttOpenaiKey: false,
+        hasSttOpenrouterKey: false,
         hasDeepgramKey: false,
         hasElevenLabsKey: false,
         hasAzureKey: false,
@@ -2544,6 +2547,7 @@ export function initializeIpcHandlers(appState: AppState): void {
         hasTavilyKey: false,
         sttGroqKey: '',
         sttOpenaiKey: '',
+        sttOpenrouterKey: '',
         sttDeepgramKey: '',
         sttElevenLabsKey: '',
         sttAzureKey: '',
@@ -2675,6 +2679,20 @@ export function initializeIpcHandlers(appState: AppState): void {
       return { success: true };
     } catch (error: any) {
       console.error('Error saving OpenAI STT API key:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  safeHandle('set-openrouter-stt-api-key', async (_, apiKey: string) => {
+    try {
+      const { CredentialsManager } = require('./services/CredentialsManager');
+      CredentialsManager.getInstance().setOpenrouterSttApiKey(apiKey);
+      BrowserWindow.getAllWindows().forEach((win) => {
+        if (!win.isDestroyed()) win.webContents.send('credentials-changed');
+      });
+      return { success: true };
+    } catch (error: any) {
+      console.error('Error saving OpenRouter STT API key:', error);
       return { success: false, error: error.message };
     }
   });
@@ -2815,7 +2833,7 @@ export function initializeIpcHandlers(appState: AppState): void {
     'test-stt-connection',
     async (
       _,
-      provider: 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox',
+      provider: 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'openrouter',
       apiKey: string,
       region?: string,
     ) => {
@@ -2999,6 +3017,24 @@ export function initializeIpcHandlers(appState: AppState): void {
               headers: {
                 Authorization: `Basic ${Buffer.from(`apikey:${apiKey}`).toString('base64')}`,
                 'Content-Type': 'audio/wav',
+              },
+              timeout: 15000,
+            },
+          );
+        } else if (provider === 'openrouter') {
+          // OpenRouter: JSON body with base64-encoded audio.
+          await axios.post(
+            'https://openrouter.ai/api/v1/audio/transcriptions',
+            {
+              model: 'openai/whisper-large-v3-turbo',
+              input_audio: { data: testWav.toString('base64'), format: 'wav' },
+            },
+            {
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                'Content-Type': 'application/json',
+                'HTTP-Referer': 'https://natively.software',
+                'X-Title': 'Natively',
               },
               timeout: 15000,
             },

@@ -1519,7 +1519,7 @@ export class AppState {
         console.warn(`[Main] No API key for OpenAI STT, falling back to GoogleSTT`);
         stt = new GoogleSTT(speaker);
       }
-    } else if (sttProvider === 'groq' || sttProvider === 'azure' || sttProvider === 'ibmwatson') {
+    } else if (sttProvider === 'groq' || sttProvider === 'azure' || sttProvider === 'ibmwatson' || sttProvider === 'openrouter') {
       let apiKey: string | undefined;
       let region: string | undefined;
       let modelOverride: string | undefined;
@@ -1533,6 +1533,10 @@ export class AppState {
       } else if (sttProvider === 'ibmwatson') {
         apiKey = CredentialsManager.getInstance().getIbmWatsonApiKey();
         region = CredentialsManager.getInstance().getIbmWatsonRegion();
+      } else if (sttProvider === 'openrouter') {
+        // OpenRouter STT (RestSTT json/base64 path) — uses the default
+        // openai/whisper-large-v3-turbo model unless overridden in settings.
+        apiKey = CredentialsManager.getInstance().getOpenrouterSttApiKey();
       }
 
       if (apiKey) {

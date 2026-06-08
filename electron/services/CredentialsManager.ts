@@ -44,10 +44,11 @@ export interface StoredCredentials {
     defaultModel?: string;
     nativelyApiKey?: string;
     // STT Provider settings
-    sttProvider?: 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'natively' | 'local-whisper';
+    sttProvider?: 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'natively' | 'local-whisper' | 'openrouter';
     groqSttApiKey?: string;
     groqSttModel?: string;
     openAiSttApiKey?: string;
+    openrouterSttApiKey?: string;
     /** Custom OpenAI-compatible STT base URL (e.g. self-hosted Speaches).
      *  Empty / unset → use https://api.openai.com. */
     openAiSttBaseUrl?: string;
@@ -136,7 +137,7 @@ export class CredentialsManager {
         return this.credentials.customProviders || [];
     }
 
-    public getSttProvider(): 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'natively' | 'local-whisper' {
+    public getSttProvider(): 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'natively' | 'local-whisper' | 'openrouter' {
         const provider = this.credentials.sttProvider || 'none';
         // Self-heal: if provider is 'none' but a Natively key exists, the user is in a
         // broken state (key cleared then re-entered via a path that skipped auto-promote,
@@ -164,6 +165,10 @@ export class CredentialsManager {
 
     public getOpenAiSttApiKey(): string | undefined {
         return this.credentials.openAiSttApiKey;
+    }
+
+    public getOpenrouterSttApiKey(): string | undefined {
+        return this.credentials.openrouterSttApiKey;
     }
 
     public getOpenAiSttBaseUrl(): string | undefined {
@@ -305,7 +310,7 @@ export class CredentialsManager {
         console.log('[CredentialsManager] Google Service Account path updated');
     }
 
-    public setSttProvider(provider: 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'natively' | 'local-whisper'): void {
+    public setSttProvider(provider: 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'natively' | 'local-whisper' | 'openrouter'): void {
         this.credentials.sttProvider = provider;
         this.saveCredentials();
         console.log(`[CredentialsManager] STT Provider set to: ${provider}`);
@@ -327,6 +332,12 @@ export class CredentialsManager {
         this.credentials.openAiSttApiKey = key;
         this.saveCredentials();
         console.log('[CredentialsManager] OpenAI STT API Key updated');
+    }
+
+    public setOpenrouterSttApiKey(key: string): void {
+        this.credentials.openrouterSttApiKey = key.trim() || undefined;
+        this.saveCredentials();
+        console.log('[CredentialsManager] OpenRouter STT API Key updated');
     }
 
     public setOpenAiSttBaseUrl(url: string): void {

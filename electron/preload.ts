@@ -111,6 +111,7 @@ interface ElectronAPI {
     sttProvider: string;
     hasSttGroqKey: boolean;
     hasSttOpenaiKey: boolean;
+    hasSttOpenrouterKey: boolean;
     hasDeepgramKey: boolean;
     hasElevenLabsKey: boolean;
     hasAzureKey: boolean;
@@ -203,6 +204,7 @@ interface ElectronAPI {
   getSttProvider: () => Promise<string>;
   setGroqSttApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
   setOpenAiSttApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
+  setOpenrouterSttApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
   setOpenAiSttBaseUrl: (url: string) => Promise<{ success: boolean; error?: string }>;
   setDeepgramApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
   setElevenLabsApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
@@ -213,7 +215,7 @@ interface ElectronAPI {
   setSonioxApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
   setIbmWatsonRegion: (region: string) => Promise<{ success: boolean; error?: string }>;
   testSttConnection: (
-    provider: 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox',
+    provider: 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'openrouter',
     apiKey: string,
     region?: string,
   ) => Promise<{ success: boolean; error?: string }>;
@@ -1145,6 +1147,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSttProvider: () => ipcRenderer.invoke('get-stt-provider'),
   setGroqSttApiKey: (apiKey: string) => ipcRenderer.invoke('set-groq-stt-api-key', apiKey),
   setOpenAiSttApiKey: (apiKey: string) => ipcRenderer.invoke('set-openai-stt-api-key', apiKey),
+  setOpenrouterSttApiKey: (apiKey: string) => ipcRenderer.invoke('set-openrouter-stt-api-key', apiKey),
   setOpenAiSttBaseUrl: (url: string) => ipcRenderer.invoke('set-openai-stt-base-url', url),
   setDeepgramApiKey: (apiKey: string) => ipcRenderer.invoke('set-deepgram-api-key', apiKey),
   setElevenLabsApiKey: (apiKey: string) => ipcRenderer.invoke('set-elevenlabs-api-key', apiKey),
@@ -1155,7 +1158,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setSonioxApiKey: (apiKey: string) => ipcRenderer.invoke('set-soniox-api-key', apiKey),
   setIbmWatsonRegion: (region: string) => ipcRenderer.invoke('set-ibmwatson-region', region),
   testSttConnection: (
-    provider: 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox',
+    provider: 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'openrouter',
     apiKey: string,
     region?: string,
   ) => ipcRenderer.invoke('test-stt-connection', provider, apiKey, region),
