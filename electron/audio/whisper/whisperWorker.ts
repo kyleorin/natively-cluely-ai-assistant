@@ -16,8 +16,35 @@
  */
 import { parentPort } from 'worker_threads';
 
+// Maps the selected recognition language → the Whisper language name passed to
+// the decoder. The host (LocalWhisperSTT) sends the RECOGNITION_LANGUAGES
+// *internal code* (e.g. 'russian', 'english-us', 'hebrew') — NOT a BCP-47 tag —
+// so the primary keys here are those internal codes. Previously this map was
+// keyed only by BCP-47 (e.g. 'ru-RU'), so every lookup missed and silently fell
+// back to auto-detect, ignoring the user's language choice. The BCP-47 aliases
+// are kept as a defensive fallback for any caller that passes a raw tag.
 const LANG_MAP: Record<string, string | null> = {
   'auto': null,
+  // RECOGNITION_LANGUAGES internal codes (electron/config/languages.ts)
+  'english-us': 'english',
+  'english-uk': 'english',
+  'english-in': 'english',
+  'english-au': 'english',
+  'english-ca': 'english',
+  'indonesian': 'indonesian',
+  'russian': 'russian',
+  'spanish': 'spanish',
+  'french': 'french',
+  'german': 'german',
+  'italian': 'italian',
+  'portuguese': 'portuguese',
+  'japanese': 'japanese',
+  'korean': 'korean',
+  'chinese': 'chinese',
+  'turkish': 'turkish',
+  'ukrainian': 'ukrainian',
+  'hebrew': 'hebrew',
+  // BCP-47 aliases (defensive fallback)
   'en-US': 'english',
   'en-GB': 'english',
   'fr-FR': 'french',
@@ -30,6 +57,7 @@ const LANG_MAP: Record<string, string | null> = {
   'pt-BR': 'portuguese',
   'it-IT': 'italian',
   'ru-RU': 'russian',
+  'he-IL': 'hebrew',
   'ar': 'arabic',
   'hi-IN': 'hindi',
 };

@@ -10,7 +10,7 @@ export interface ProviderModel {
     label: string;
 }
 
-type Provider = 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek';
+type Provider = 'gemini' | 'groq' | 'openai' | 'claude' | 'deepseek' | 'openrouter';
 
 /**
  * Fetch available models from a provider's API.
@@ -31,6 +31,8 @@ export async function fetchProviderModels(
             return fetchGeminiModels(apiKey);
         case 'deepseek':
             return fetchDeepSeekModels(apiKey);
+        case 'openrouter':
+            return fetchOpenRouterModels(apiKey);
         default:
             throw new Error(`Unknown provider: ${provider}`);
     }
@@ -170,6 +172,59 @@ async function fetchDeepSeekModels(apiKey: string): Promise<ProviderModel[]> {
             throw new Error('Invalid or unauthorized DeepSeek API key');
         }
         return DEEPSEEK_DEFAULT_MODELS;
+    }
+}
+
+// ─── OpenRouter ──────────────────────────────────────────────────────────────
+
+// A small curated set of broadly-useful chat models, used as a fallback if the
+// /models call fails. OpenRouter ids are namespaced "vendor/model".
+const OPENROUTER_DEFAULT_MODELS: ProviderModel[] = [
+    { id: 'openai/gpt-4o-mini', label: 'openai/gpt-4o-mini' },
+    { id: 'openai/gpt-4o', label: 'openai/gpt-4o' },
+    { id: 'anthropic/claude-3.5-sonnet', label: 'anthropic/claude-3.5-sonnet' },
+    { id: 'google/gemini-flash-1.5', label: 'google/gemini-flash-1.5' },
+    { id: 'deepseek/deepseek-chat', label: 'deepseek/deepseek-chat' },
+    { id: 'meta-llama/llama-3.3-70b-instruct', label: 'meta-llama/llama-3.3-70b-instruct' },
+];
+
+async function fetchOpenRouterModels(apiKey: string): Promise<ProviderModel[]> {
+    try {
+        const response = await axios.get('https://openrouter.ai/api/v1/models', {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            timeout: 15000,
+        });
+
+        const models: any[] = response.data?.data || [];
+        if (!Array.isArray(models) || models.length === 0) {
+            return OPENROUTER_DEFAULT_MODELS;
+        }
+
+        // Exclude non-chat modalities (audio/image/embedding endpoints) so the
+        // dropdown only offers text-chat models suitable for the LLM pipeline.
+        const excludePatterns = ['whisper', 'tts', 'embedding', 'embed', 'stable-diffusion', 'flux', 'dall-e', 'sora'];
+
+        const filtered = models.filter((m: any) => {
+            const id = (m.id || '').toLowerCase();
+            if (!id) return false;
+            if (excludePatterns.some(p => id.includes(p))) return false;
+            // Keep models that produce text output (when modality metadata is present).
+            const outputs: string[] = m?.architecture?.output_modalities || [];
+            if (Array.isArray(outputs) && outputs.length > 0 && !outputs.includes('text')) return false;
+            return true;
+        });
+
+        if (filtered.length === 0) return OPENROUTER_DEFAULT_MODELS;
+
+        return filtered
+            .map((m: any) => ({ id: m.id, label: m.name || m.id }))
+            .sort((a, b) => a.label.localeCompare(b.label));
+    } catch (error: any) {
+        const status = error?.response?.status;
+        if (status === 401 || status === 403) {
+            throw new Error('Invalid or unauthorized OpenRouter API key');
+        }
+        return OPENROUTER_DEFAULT_MODELS;
     }
 }
 

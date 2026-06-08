@@ -79,6 +79,7 @@ export const AUTO_DETECT_ALTERNATES = [
     'zh-CN',
     'tr-TR',
     'uk-UA',
+    'he-IL',
 ];
 
 export const RECOGNITION_LANGUAGES: Record<string, LanguageOption> = {
@@ -96,6 +97,7 @@ export const RECOGNITION_LANGUAGES: Record<string, LanguageOption> = {
     'chinese': { label: 'Chinese (Simplified)', code: 'chinese', bcp47: 'zh-CN', iso639: 'zh', group: 'Chinese' },
     'turkish': { label: 'Turkish', code: 'turkish', bcp47: 'tr-TR', iso639: 'tr', group: 'Turkish' },
     'ukrainian': { label: 'Ukrainian', code: 'ukrainian', bcp47: 'uk-UA', iso639: 'uk', group: 'Ukrainian' },
+    'hebrew': { label: 'Hebrew', code: 'hebrew', bcp47: 'he-IL', iso639: 'he', group: 'Hebrew' },
 };
 
 export const AI_RESPONSE_LANGUAGES = [
@@ -113,4 +115,5 @@ export const AI_RESPONSE_LANGUAGES = [
     { label: 'Chinese', code: 'Chinese' },
     { label: 'Turkish', code: 'Turkish' },
     { label: 'Ukrainian', code: 'Ukrainian' },
+    { label: 'Hebrew', code: 'Hebrew' },
 ];

@@ -27,6 +27,7 @@ test('routeLLMProviders returns deterministic text fallback order with availabil
       hasOpenAI: true,
       hasClaude: true,
       hasDeepseek: true,
+      hasOpenrouter: true,
     },
     models: {
       groq: 'groq-text',
@@ -36,6 +37,7 @@ test('routeLLMProviders returns deterministic text fallback order with availabil
       openai: 'openai-text',
       claude: 'claude-text',
       deepseek: 'deepseek-v4-flash',
+      openrouter: 'openai/gpt-4o-mini',
     },
   });
 
@@ -48,6 +50,7 @@ test('routeLLMProviders returns deterministic text fallback order with availabil
     'openai',
     'claude',
     'deepseek',
+    'openrouter',
   ]);
   assert.equal(attempts.every(attempt => attempt.status === 'available'), true);
   assert.deepEqual(attempts.map(attempt => attempt.provider), attempts.map(attempt => attempt.provider));
@@ -70,6 +73,8 @@ test('routeLLMProviders omits DeepSeek from multimodal fallback (text-only provi
 
   assert.equal(attempts.find(a => a.provider === 'deepseek'), undefined,
     'DeepSeek must not appear in the multimodal/vision fallback chain');
+  assert.equal(attempts.find(a => a.provider === 'openrouter'), undefined,
+    'OpenRouter must not appear in the multimodal/vision fallback chain (text-only)');
 });
 
 test('routeLLMProviders marks DeepSeek missing_api_key when key absent', async () => {
@@ -124,12 +129,13 @@ test('routeLLMProviders marks missing providers unavailable with reasons', async
     },
   });
 
-  // 7 prior providers + deepseek
-  assert.equal(attempts.length, 8);
+  // 7 prior providers + deepseek + openrouter
+  assert.equal(attempts.length, 9);
   assert.equal(attempts.every(attempt => attempt.status === 'unavailable'), true);
   assert.equal(attempts.find(attempt => attempt.provider === 'codex').unavailableReason, 'missing_config');
   assert.equal(attempts.find(attempt => attempt.provider === 'openai').unavailableReason, 'missing_api_key');
   assert.equal(attempts.find(attempt => attempt.provider === 'deepseek').unavailableReason, 'missing_api_key');
+  assert.equal(attempts.find(attempt => attempt.provider === 'openrouter').unavailableReason, 'missing_api_key');
 });
 
 test('routeLLMProviders reports disabled Groq distinctly from missing key', async () => {

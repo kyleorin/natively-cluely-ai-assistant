@@ -126,6 +126,7 @@ export const AIProvidersSettings: React.FC = () => {
     const [openaiApiKey, setOpenaiApiKey] = useState('');
     const [claudeApiKey, setClaudeApiKey] = useState('');
     const [deepseekApiKey, setDeepseekApiKey] = useState('');
+    const [openrouterApiKey, setOpenrouterApiKey] = useState('');
 
     // Status
     const [savedStatus, setSavedStatus] = useState<Record<string, boolean>>({});
@@ -189,6 +190,7 @@ export const AIProvidersSettings: React.FC = () => {
                         openai: creds.hasOpenaiKey,
                         claude: creds.hasClaudeKey,
                         deepseek: creds.hasDeepseekKey || false,
+                        openrouter: creds.hasOpenrouterKey || false,
                         natively: creds.hasNativelyKey || false
                     });
                     // Load preferred models
@@ -198,6 +200,7 @@ export const AIProvidersSettings: React.FC = () => {
                     if (creds.openaiPreferredModel) pm.openai = creds.openaiPreferredModel;
                     if (creds.claudePreferredModel) pm.claude = creds.claudePreferredModel;
                     if (creds.deepseekPreferredModel) pm.deepseek = creds.deepseekPreferredModel;
+                    if (creds.openrouterPreferredModel) pm.openrouter = creds.openrouterPreferredModel;
                     setPreferredModels(pm);
                 }
 
@@ -419,6 +422,8 @@ export const AIProvidersSettings: React.FC = () => {
             if (provider === 'claude') result = await window.electronAPI.setClaudeApiKey(key);
             // @ts-ignore
             if (provider === 'deepseek') result = await window.electronAPI.setDeepseekApiKey(key);
+            // @ts-ignore
+            if (provider === 'openrouter') result = await window.electronAPI.setOpenrouterApiKey(key);
 
             if (result && result.success) {
                 setSavedStatus(prev => ({ ...prev, [provider]: true }));
@@ -447,6 +452,8 @@ export const AIProvidersSettings: React.FC = () => {
             if (provider === 'claude') result = await window.electronAPI.setClaudeApiKey('');
             // @ts-ignore
             if (provider === 'deepseek') result = await window.electronAPI.setDeepseekApiKey('');
+            // @ts-ignore
+            if (provider === 'openrouter') result = await window.electronAPI.setOpenrouterApiKey('');
 
             if (result && result.success) {
                 setHasStoredKey(prev => ({ ...prev, [provider]: false }));
@@ -766,6 +773,26 @@ export const AIProvidersSettings: React.FC = () => {
                         keyPlaceholder="sk-..."
                         keyUrl="https://platform.deepseek.com/api_keys"
                         onPreferredModelChange={(model) => setPreferredModels(prev => ({ ...prev, deepseek: model }))}
+                    />
+
+                    {/* OpenRouter — OpenAI-compatible aggregator; text-only routing (excluded from the vision fallback chain). */}
+                    <ProviderCard
+                        providerId="openrouter"
+                        providerName="OpenRouter"
+                        apiKey={openrouterApiKey}
+                        preferredModel={preferredModels.openrouter}
+                        hasStoredKey={!!hasStoredKey.openrouter}
+                        onKeyChange={setOpenrouterApiKey}
+                        onSaveKey={async () => { await handleSaveKey('openrouter', openrouterApiKey, setOpenrouterApiKey); }}
+                        onRemoveKey={() => handleRemoveKey('openrouter', setOpenrouterApiKey)}
+                        onTestConnection={() => handleTestConnection('openrouter', openrouterApiKey)}
+                        testStatus={testStatus.openrouter || 'idle'}
+                        testError={testError.openrouter}
+                        savingStatus={!!savingStatus.openrouter}
+                        savedStatus={!!savedStatus.openrouter}
+                        keyPlaceholder="sk-or-v1-..."
+                        keyUrl="https://openrouter.ai/keys"
+                        onPreferredModelChange={(model) => setPreferredModels(prev => ({ ...prev, openrouter: model }))}
                     />
 
                 </div>

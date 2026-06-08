@@ -35,6 +35,7 @@ const SettingsPopup = () => {
                     openai: !!creds.hasOpenaiKey,
                     claude: !!creds.hasClaudeKey,
                     deepseek: !!creds.hasDeepseekKey,
+                    openrouter: !!creds.hasOpenrouterKey,
                     natively: !!creds.hasNativelyKey
                 });
             }

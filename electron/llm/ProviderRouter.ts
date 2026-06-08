@@ -1,4 +1,4 @@
-export type LLMProviderId = 'natively' | 'groq' | 'codex' | 'gemini_flash' | 'gemini_pro' | 'openai' | 'claude' | 'deepseek' | 'ollama';
+export type LLMProviderId = 'natively' | 'groq' | 'codex' | 'gemini_flash' | 'gemini_pro' | 'openai' | 'claude' | 'deepseek' | 'openrouter' | 'ollama';
 export type ProviderCapability = 'chat' | 'stream_chat' | 'structured' | 'vision';
 export type ProviderAttemptStatus = 'available' | 'unavailable';
 export type ProviderUnavailableReason = 'missing_api_key' | 'missing_config' | 'unsupported_capability' | 'disabled';
@@ -35,6 +35,7 @@ export interface ProviderAvailabilityState {
     hasOpenAI?: boolean;
     hasClaude?: boolean;
     hasDeepseek?: boolean;
+    hasOpenrouter?: boolean;
     hasOllama?: boolean;
 }
 
@@ -47,6 +48,7 @@ export interface ProviderModelState {
     openai?: string;
     claude?: string;
     deepseek?: string;
+    openrouter?: string;
     ollama?: string;
 }
 
@@ -163,6 +165,19 @@ export function routeLLMProviders(options: ProviderRouteOptions): ProviderAttemp
         unavailableReason: 'missing_api_key',
         supports: ['chat', 'stream_chat', 'structured'],
     };
+    // OpenRouter (OpenAI-compatible aggregator). Treated as text-only here for the
+    // same reason as DeepSeek: the user-selected OpenRouter model may or may not be
+    // vision-capable, so it is excluded from the multimodal/screenshot fallback chain
+    // to avoid routing images to a text-only model. (Vision can be enabled later by
+    // gating on the selected model's capabilities.)
+    const openrouter: ProviderSpec = {
+        provider: 'openrouter',
+        name: `OpenRouter (${models.openrouter ?? 'default'})`,
+        model: models.openrouter,
+        available: Boolean(availability.hasOpenrouter),
+        unavailableReason: 'missing_api_key',
+        supports: ['chat', 'stream_chat', 'structured'],
+    };
     const ollama: ProviderSpec = {
         provider: 'ollama',
         name: `Ollama (${models.ollama ?? 'local'})`,
@@ -177,7 +192,7 @@ export function routeLLMProviders(options: ProviderRouteOptions): ProviderAttemp
     // multimodal chain since no DeepSeek vision model is supported.
     const orderedSpecs: ProviderSpec[] = options.multimodal
         ? [natively, codex, openai, geminiFlash, claude, geminiPro, groq]
-        : [natively, groq, codex, geminiFlash, geminiPro, openai, claude, deepseek];
+        : [natively, groq, codex, geminiFlash, geminiPro, openai, claude, deepseek, openrouter];
 
     if (availability.hasOllama) {
         orderedSpecs.push(ollama);
@@ -302,7 +317,7 @@ export class ProviderRouter {
     constructor(circuitConfig?: Partial<CircuitBreakerConfig>) {
         const config = { ...this.defaultCircuitConfig, ...circuitConfig };
         // Initialize circuit breakers for each provider
-        ['gemini', 'groq', 'openai', 'claude', 'deepseek', 'natively', 'codex'].forEach(provider => {
+        ['gemini', 'groq', 'openai', 'claude', 'deepseek', 'openrouter', 'natively', 'codex'].forEach(provider => {
             this.circuitBreakers.set(provider, new CircuitBreaker(provider, config));
         });
     }
@@ -324,7 +339,7 @@ export class ProviderRouter {
 
         // Rule 2: Check circuit breakers and skip unhealthy providers
         const availableProviders = this.filterHealthyProviders(
-            ['gemini', 'groq', 'openai', 'claude', 'deepseek', 'natively', 'codex'],
+            ['gemini', 'groq', 'openai', 'claude', 'deepseek', 'openrouter', 'natively', 'codex'],
             health
         );
 
@@ -421,6 +436,7 @@ export class ProviderRouter {
             'openai': 'gpt-5.4',
             'claude': 'claude-sonnet-4-6',
             'deepseek': 'deepseek-v4-flash',
+            'openrouter': 'openai/gpt-4o-mini',
             'natively': 'default',
             'codex': 'default'
         };

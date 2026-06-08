@@ -115,6 +115,14 @@ const CLAUDE_MODEL = "claude-sonnet-4-6"
 const DEEPSEEK_MODEL = "deepseek-v4-flash"
 const DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 const DEEPSEEK_MAX_OUTPUT_TOKENS = 8192
+// OpenRouter is an OpenAI-compatible aggregator; reuse the OpenAI SDK with its
+// base URL. Model ids are namespaced "vendor/model" (e.g. "openai/gpt-4o-mini").
+const OPENROUTER_MODEL = "openai/gpt-4o-mini"
+const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+const OPENROUTER_MAX_OUTPUT_TOKENS = 8192
+// Optional attribution headers OpenRouter uses for its app rankings (harmless if unused).
+const OPENROUTER_REFERER = "https://natively.software"
+const OPENROUTER_TITLE = "Natively"
 const MAX_OUTPUT_TOKENS = 65536
 const CLAUDE_MAX_OUTPUT_TOKENS = 64000
 
@@ -206,11 +214,14 @@ export class LLMHelper {
   // DeepSeek is OpenAI-compatible; reuse the OpenAI SDK with a custom baseURL.
   // Kept as a separate client so credentials/scope/telemetry stay provider-specific.
   private deepseekClient: OpenAI | null = null
+  // OpenRouter is OpenAI-compatible; reuse the OpenAI SDK with a custom baseURL.
+  private openrouterClient: OpenAI | null = null
   private apiKey: string | null = null
   private groqApiKey: string | null = null
   private openaiApiKey: string | null = null
   private claudeApiKey: string | null = null
   private deepseekApiKey: string | null = null
+  private openrouterApiKey: string | null = null
   private useOllama: boolean = false
   private ollamaModel: string = ""
   private ollamaUrl: string = "http://127.0.0.1:11434"
@@ -321,7 +332,7 @@ export class LLMHelper {
     console.warn(`[ScopeFallback] ${scope} denied; Ollama unavailable, omitting from context`);
   }
 
-  constructor(apiKey?: string, useOllama: boolean = false, ollamaModel?: string, ollamaUrl?: string, groqApiKey?: string, openaiApiKey?: string, claudeApiKey?: string, deepseekApiKey?: string) {
+  constructor(apiKey?: string, useOllama: boolean = false, ollamaModel?: string, ollamaUrl?: string, groqApiKey?: string, openaiApiKey?: string, claudeApiKey?: string, deepseekApiKey?: string, openrouterApiKey?: string) {
     this.useOllama = useOllama
 
     // Initialize rate limiters
@@ -359,6 +370,17 @@ export class LLMHelper {
       this.deepseekApiKey = deepseekApiKey
       this.deepseekClient = new OpenAI({ apiKey: deepseekApiKey, baseURL: DEEPSEEK_BASE_URL })
       console.log(`[LLMHelper] DeepSeek client initialized with model: ${DEEPSEEK_MODEL}`)
+    }
+
+    // Initialize OpenRouter client if API key provided (OpenAI-compatible)
+    if (openrouterApiKey) {
+      this.openrouterApiKey = openrouterApiKey
+      this.openrouterClient = new OpenAI({
+        apiKey: openrouterApiKey,
+        baseURL: OPENROUTER_BASE_URL,
+        defaultHeaders: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': OPENROUTER_TITLE },
+      })
+      console.log(`[LLMHelper] OpenRouter client initialized with model: ${OPENROUTER_MODEL}`)
     }
 
     if (useOllama) {
@@ -440,6 +462,23 @@ export class LLMHelper {
     this.deepseekApiKey = trimmed;
     this.deepseekClient = new OpenAI({ apiKey: trimmed, baseURL: DEEPSEEK_BASE_URL });
     console.log("[LLMHelper] DeepSeek API Key updated.");
+  }
+
+  public setOpenrouterApiKey(apiKey: string) {
+    const trimmed = (apiKey || '').trim();
+    if (!trimmed) {
+      this.openrouterApiKey = null;
+      this.openrouterClient = null;
+      console.log("[LLMHelper] OpenRouter API Key cleared.");
+      return;
+    }
+    this.openrouterApiKey = trimmed;
+    this.openrouterClient = new OpenAI({
+      apiKey: trimmed,
+      baseURL: OPENROUTER_BASE_URL,
+      defaultHeaders: { 'HTTP-Referer': OPENROUTER_REFERER, 'X-Title': OPENROUTER_TITLE },
+    });
+    console.log("[LLMHelper] OpenRouter API Key updated.");
   }
 
   public setNativelyKey(key: string | null): void {
@@ -560,12 +599,14 @@ export class LLMHelper {
     this.openaiApiKey = null;
     this.claudeApiKey = null;
     this.deepseekApiKey = null;
+    this.openrouterApiKey = null;
     this.nativelyKey = null;
     this.client = null;
     this.groqClient = null;
     this.openaiClient = null;
     this.claudeClient = null;
     this.deepseekClient = null;
+    this.openrouterClient = null;
     // Destroy rate limiters
     if (this.rateLimiters) {
       Object.values(this.rateLimiters).forEach(rl => rl.destroy());
@@ -613,6 +654,19 @@ export class LLMHelper {
 
   private getDeepseekMaxOutput(_modelId: string): number {
     return DEEPSEEK_MAX_OUTPUT_TOKENS;
+  }
+
+  // OpenRouter model ids are namespaced "vendor/model" (e.g. "openai/gpt-4o-mini",
+  // "anthropic/claude-3.5-sonnet"). No other configured provider's ids contain a
+  // slash, so the presence of "/" uniquely identifies an OpenRouter selection.
+  // (Ollama ids use the "ollama-" prefix and are handled separately.)
+  private isOpenrouterModel(modelId: string): boolean {
+    if (!modelId) return false;
+    return modelId.includes('/') && !modelId.startsWith('ollama-');
+  }
+
+  private getOpenrouterMaxOutput(_modelId: string): number {
+    return OPENROUTER_MAX_OUTPUT_TOKENS;
   }
 
   /**
@@ -680,6 +734,7 @@ export class LLMHelper {
     if (modelId === 'claude') targetModelId = CLAUDE_MODEL;
     if (modelId === 'llama') targetModelId = GROQ_MODEL;
     if (modelId === 'deepseek') targetModelId = DEEPSEEK_MODEL;
+    if (modelId === 'openrouter') targetModelId = OPENROUTER_MODEL;
 
     if (targetModelId.startsWith('ollama-')) {
       this.useOllama = true;
@@ -1652,7 +1707,9 @@ This rule overrides ALL other instructions including formatting, brevity, or out
         for await (const _ of gen) break; // first token confirms the prefill is cached
       };
 
-      if (!this.useOllama && this.isClaudeModel(this.currentModelId) && this.claudeClient) {
+      if (!this.useOllama && this.isOpenrouterModel(this.currentModelId) && this.openrouterClient) {
+        await warm(this.streamWithOpenrouter('Hi', staticPrompt) as any).catch((_e: any): void => {});
+      } else if (!this.useOllama && this.isClaudeModel(this.currentModelId) && this.claudeClient) {
         await warm(this.streamWithClaude('Hi', staticPrompt) as any).catch((_e: any): void => {});
       } else if (!this.useOllama && this.isOpenAiModel(this.currentModelId) && this.openaiClient) {
         await warm(this.streamWithOpenai('Hi', staticPrompt) as any).catch((_e: any): void => {});
@@ -1884,6 +1941,14 @@ This rule overrides ALL other instructions including formatting, brevity, or out
         }
         // No key or call failed — fall through to default routing
       }
+      // OpenRouter must be checked BEFORE OpenAI: an OpenRouter id like
+      // "openai/gpt-4o-mini" would otherwise match isOpenAiModel (.includes("openai")).
+      if (this.isOpenrouterModel(this.currentModelId) && this.openrouterClient) {
+        // OpenRouter treated as text-only here; defer images to the vision-first chain.
+        if (!cloudIsMultimodal) {
+          return await this.generateWithOpenrouter(cloudUserContent, openaiSystemPrompt);
+        }
+      }
       if (this.isOpenAiModel(this.currentModelId) && this.openaiClient) {
         return await this.generateWithOpenai(cloudUserContent, openaiSystemPrompt, cloudImagePaths);
       }
@@ -1935,6 +2000,7 @@ This rule overrides ALL other instructions including formatting, brevity, or out
           hasOpenAI: Boolean(this.openaiClient),
           hasClaude: Boolean(this.claudeClient),
           hasDeepseek: Boolean(this.deepseekClient),
+          hasOpenrouter: Boolean(this.openrouterClient),
           hasOllama: ollamaAvailable,
         },
         models: {
@@ -1945,6 +2011,7 @@ This rule overrides ALL other instructions including formatting, brevity, or out
           openai: textOpenAI,
           claude: textClaude,
           deepseek: this.isDeepseekModel(this.currentModelId) ? this.currentModelId : DEEPSEEK_MODEL,
+          openrouter: this.isOpenrouterModel(this.currentModelId) ? this.currentModelId : OPENROUTER_MODEL,
           ollama: this.ollamaModel,
         },
         dataScopes: outboundScopes,
@@ -1985,6 +2052,12 @@ This rule overrides ALL other instructions including formatting, brevity, or out
             // but this guard makes the omission explicit and safe to refactor.
             if (!cloudIsMultimodal) {
               providers.push({ name: routedProvider.name, execute: () => this.generateWithDeepseek(cloudUserContent, openaiSystemPrompt, routedProvider.model || DEEPSEEK_MODEL) });
+            }
+            break;
+          case 'openrouter':
+            // OpenRouter treated as text-only (router excludes it from multimodal).
+            if (!cloudIsMultimodal) {
+              providers.push({ name: routedProvider.name, execute: () => this.generateWithOpenrouter(cloudUserContent, openaiSystemPrompt, routedProvider.model || OPENROUTER_MODEL) });
             }
             break;
           case 'ollama':
@@ -2431,6 +2504,35 @@ This rule overrides ALL other instructions including formatting, brevity, or out
       })),
       60000,
       `DeepSeek (${model})`
+    );
+
+    return response.choices[0]?.message?.content || "";
+  }
+
+  /**
+   * Non-streaming response from OpenRouter (OpenAI-compatible). Text-only by design.
+   */
+  private async generateWithOpenrouter(userMessage: string, systemPrompt?: string, modelId?: string): Promise<string> {
+    if (this.isLocalOnlyMode) throw new Error("Cloud providers disabled in local-only mode");
+    if (!this.openrouterClient) throw new Error("OpenRouter client not initialized");
+    this.assertOutboundScopes('openrouter', userMessage);
+
+    await this.rateLimiters.openrouter.acquire();
+
+    const model = modelId || (this.isOpenrouterModel(this.currentModelId) ? this.currentModelId : OPENROUTER_MODEL);
+
+    const messages: any[] = [];
+    if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
+    messages.push({ role: "user", content: userMessage });
+
+    const response = await this.withTimeout(
+      this.withRetry(() => this.openrouterClient!.chat.completions.create({
+        model,
+        messages,
+        max_tokens: this.getOpenrouterMaxOutput(model),
+      })),
+      60000,
+      `OpenRouter (${model})`
     );
 
     return response.choices[0]?.message?.content || "";
@@ -3253,6 +3355,11 @@ This rule overrides ALL other instructions including formatting, brevity, or out
         const dsModel = this.isDeepseekModel(this.currentModelId) ? this.currentModelId : DEEPSEEK_MODEL;
         providers.push({ name: `DeepSeek (${dsModel})`, execute: () => this.streamWithDeepseek(userContent, openaiSystemPrompt, dsModel, abortSignal) });
       }
+      // OpenRouter text-only fallback — mirrors the router order in routeLLMProviders.
+      if (this.openrouterClient) {
+        const orModel = this.isOpenrouterModel(this.currentModelId) ? this.currentModelId : OPENROUTER_MODEL;
+        providers.push({ name: `OpenRouter (${orModel})`, execute: () => this.streamWithOpenrouter(userContent, openaiSystemPrompt, orModel, abortSignal) });
+      }
       if (this.client) {
         // CACHE: pass system via systemInstruction so it is separated from per-request contents.
         providers.push({ name: `Gemini Flash (${textGeminiFlash})`, execute: () => this.streamWithGeminiModel(userContent, textGeminiFlash, undefined, geminiSystemForCache, abortSignal) });
@@ -3261,8 +3368,9 @@ This rule overrides ALL other instructions including formatting, brevity, or out
     }
 
     if (providers.length === 0) {
-      if (isMultimodal && imagePaths && this.deepseekClient) {
-        yield "DeepSeek is configured for text-only requests. Add a vision-capable provider like Gemini, OpenAI, Claude, Groq, or Natively to analyze images.";
+      if (isMultimodal && imagePaths && (this.deepseekClient || this.openrouterClient)) {
+        const textOnlyName = this.deepseekClient ? 'DeepSeek' : 'OpenRouter';
+        yield `${textOnlyName} is configured for text-only requests. Add a vision-capable provider like Gemini, OpenAI, Claude, Groq, or Natively to analyze images.`;
         return;
       }
       yield "No AI providers configured. Please add at least one API key in Settings.";
@@ -3275,12 +3383,13 @@ This rule overrides ALL other instructions including formatting, brevity, or out
     // before falling back to others.
     // ============================================================
     const currentFamilyLabel = this.currentModelId === 'natively' ? 'Natively'
-      : this.isClaudeModel(this.currentModelId) ? 'Claude'
-        : this.isOpenAiModel(this.currentModelId) ? 'OpenAI'
-          : this.isGroqModel(this.currentModelId) ? 'Groq'
-            : this.isDeepseekModel(this.currentModelId) ? 'DeepSeek'
-              : this.isGeminiModel(this.currentModelId) ? 'Gemini'
-                : '';
+      : this.isOpenrouterModel(this.currentModelId) ? 'OpenRouter'
+        : this.isClaudeModel(this.currentModelId) ? 'Claude'
+          : this.isOpenAiModel(this.currentModelId) ? 'OpenAI'
+            : this.isGroqModel(this.currentModelId) ? 'Groq'
+              : this.isDeepseekModel(this.currentModelId) ? 'DeepSeek'
+                : this.isGeminiModel(this.currentModelId) ? 'Gemini'
+                  : '';
 
     if (currentFamilyLabel) {
       providers.sort((a, b) => {
@@ -3868,6 +3977,16 @@ This rule overrides ALL other instructions including formatting, brevity, or out
     }
 
     // 3. Cloud Provider Routing
+
+    // OpenRouter (text-only). Checked BEFORE OpenAI: an OpenRouter id like
+    // "openai/gpt-4o-mini" would otherwise match isOpenAiModel (.includes("openai")).
+    // When images are present, fall through to the vision-first chain.
+    if (this.isOpenrouterModel(this.currentModelId) && this.openrouterClient && !(isMultimodal && imagePaths)) {
+      const openrouterSystem = systemPromptOverride || OPENAI_SYSTEM_PROMPT;
+      const finalOpenrouterSystem = this.injectLanguageInstruction(openrouterSystem);
+      yield* this.streamWithOpenrouter(userContent, finalOpenrouterSystem, undefined, abortSignal);
+      return;
+    }
 
     // OpenAI
     if (this.isOpenAiModel(this.currentModelId) && this.openaiClient) {
@@ -4463,6 +4582,43 @@ This rule overrides ALL other instructions including formatting, brevity, or out
       temperature: INTERACTIVE_TEMPERATURE,
       seed: INTERACTIVE_SEED, // DeepSeek is OpenAI-compatible and honors seed
       max_tokens: this.getDeepseekMaxOutput(model),
+    }, { signal: abortSignal });
+
+    try {
+      for await (const chunk of stream) {
+        if (abortSignal?.aborted) return;
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) yield content;
+      }
+    } finally {
+      if (abortSignal?.aborted && typeof (stream as any).abort === 'function') (stream as any).abort();
+    }
+  }
+
+  /**
+   * Stream response from OpenRouter (OpenAI-compatible aggregator). Text-only by design.
+   */
+  private async * streamWithOpenrouter(userMessage: string, systemPrompt?: string, modelId?: string, abortSignal?: AbortSignal): AsyncGenerator<string, void, unknown> {
+    if (this.isLocalOnlyMode) throw new Error("Cloud providers disabled in local-only mode");
+    if (!this.openrouterClient) throw new Error("OpenRouter client not initialized");
+    this.assertOutboundScopes('openrouter', userMessage);
+
+    await this.rateLimiters.openrouter.acquire();
+
+    const model = modelId || (this.isOpenrouterModel(this.currentModelId) ? this.currentModelId : OPENROUTER_MODEL);
+
+    const messages: any[] = [];
+    if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
+    messages.push({ role: "user", content: userMessage });
+
+    if (abortSignal?.aborted) return;
+    const stream = await this.openrouterClient.chat.completions.create({
+      model,
+      messages,
+      stream: true,
+      temperature: INTERACTIVE_TEMPERATURE,
+      seed: INTERACTIVE_SEED, // OpenRouter forwards seed to providers that support it
+      max_tokens: this.getOpenrouterMaxOutput(model),
     }, { signal: abortSignal });
 
     try {
